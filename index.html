@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ネオン・テトリス：お化けモード</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Orbitron', sans-serif;
+            background-color: #052e16; /* 濃い緑 */
+            color: white;
+            touch-action: none;
+            overflow: hidden;
+        }
+
+        .game-container {
+            position: relative;
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.3);
+            border: 2px solid #065f46;
+            background-color: #021810;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* Overlay Styles */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 20, 10, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20; /* お化けより手前 */
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease-in;
+        }
+
+        .overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .btn-neon {
+            background: transparent;
+            border: 2px solid #34d399;
+            color: #34d399;
+            padding: 10px 24px;
+            font-size: 1.2rem;
+            font-family: 'Orbitron', sans-serif;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-radius: 4px;
+            text-shadow: 0 0 5px #34d399;
+            box-shadow: 0 0 5px #34d399, inset 0 0 5px #34d399;
+        }
+
+        .btn-neon:hover {
+            background: #34d399;
+            color: #022c22;
+            box-shadow: 0 0 20px #34d399, inset 0 0 10px #34d399;
+        }
+
+        /* Control Buttons (Mobile) */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            max-width: 300px;
+            margin: 10px auto 0;
+        }
+
+        .control-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(52, 211, 153, 0.3);
+            border-radius: 12px;
+            height: 60px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            user-select: none;
+            transition: background 0.1s;
+            color: #34d399;
+        }
+
+        .control-btn:active {
+            background: rgba(52, 211, 153, 0.3);
+            border-color: #34d399;
+        }
+        
+        /* Shake animation for line clear */
+        .shake {
+            animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+        
+        /* Flash animation for explosion start */
+        @keyframes flash {
+            0% { background-color: #ccfbf1; }
+            100% { background-color: #021810; }
+        }
+        .flash-effect {
+            animation: flash 0.1s ease-out;
+        }
+
+        /* --- Ghost Mode Styles --- */
+        .ghost {
+            position: absolute;
+            font-size: 2rem;
+            pointer-events: none; /* クリックを透過 */
+            z-index: 15; /* キャンバスより上、オーバーレイより下 */
+            transition: left 2s linear, top 2s ease-in-out, opacity 0.5s;
+            filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.5));
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        /* 取材陣（警察官の代わり）のスタイル */
+        .police {
+            position: absolute;
+            font-size: 2rem;
+            pointer-events: none;
+            z-index: 15;
+            transition: left 0.5s ease-out;
+            /* 取材はスクープ！ */
+            filter: drop-shadow(0 0 5px rgba(255, 255, 0, 0.5)); 
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .police-icon {
+            /* ほっかむりとマスクを表現 */
+            font-size: 1.8rem;
+            position: relative;
+            display: inline-block;
+            /* ほっかむり */
+            color: #831843; /* 深い赤紫 */
+            background: #fff;
+            border-radius: 50%;
+            padding: 2px;
+        }
+
+        /* 覆面（バンダナ/ほっかむり） */
+        .police-icon::before {
+            content: "📸"; /* カメラ */
+            position: absolute;
+            top: 5px;
+            left: 5px;
+            font-size: 1.5rem;
+            z-index: 1;
+        }
+        
+        /* マスク */
+        .police-icon::after {
+            content: "😷"; /* マスク */
+            position: absolute;
+            top: 15px;
+            left: 10px;
+            font-size: 1rem;
+            z-index: 2;
+        }
+        
+        .ghost-speech, .police-speech {
+            font-size: 0.8rem;
+            background: rgba(255, 255, 255, 0.9);
+            color: black;
+            padding: 2px 6px;
+            border-radius: 8px;
+            margin-bottom: 2px;
+            opacity: 0;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+            font-weight: bold;
+        }
+
+        .ghost.laughing .ghost-icon {
+            animation: ghost-laugh 0.2s infinite alternate;
+        }
+        
+        .ghost.laughing .ghost-speech {
+            opacity: 1;
+        }
+
+        .ghost.running {
+            transition: left 0.8s ease-in !important; /* 逃げるときは速く */
+            transform: scaleX(-1); /* 向きを変える */
+        }
+
+        /* 転ぶアニメーション */
+        .ghost.falling {
+            transition: transform 0.2s ease-in !important;
+            transform: rotate(90deg) translate(20px, 10px) !important;
+        }
+
+        /* 泣くアニメーション */
+        .ghost.crying .ghost-icon {
+            animation: ghost-cry 0.1s infinite alternate;
+        }
+
+        @keyframes ghost-laugh {
+            0% { transform: translateY(0) rotate(-5deg); }
+            100% { transform: translateY(-3px) rotate(5deg); }
+        }
+
+        @keyframes ghost-cry {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(2px); }
+        }
+
+        /* 飛び散るアイテムのスタイル */
+        .scatter-item {
+            position: absolute;
+            font-size: 1.2rem;
+            pointer-events: none;
+            z-index: 16;
+        }
+
+        /* 羽ばたいて飛んでいく天使のアニメーション */
+        .flying-angel {
+            animation: fly-away 2.5s ease-in forwards, flutter 0.2s infinite alternate;
+            z-index: 17;
+        }
+
+        @keyframes flutter {
+            0% { transform: rotate(-10deg) scale(1); }
+            100% { transform: rotate(10deg) scale(1.1); }
+        }
+
+        @keyframes fly-away {
+            0% { opacity: 1; margin-top: 0; }
+            100% { opacity: 0; margin-top: -300px; left: var(--target-x); }
+        }
+        
+        /* カツ丼スタイル */
+        .katsudon {
+            position: absolute;
+            font-size: 2.5rem;
+            opacity: 0;
+            z-index: 14;
+            transition: opacity 0.5s;
+        }
+
+    </style>
+</head>
+<body class="h-screen flex flex-col items-center justify-center">
+
+    <div class="flex justify-between w-full max-w-[320px] mb-2 px-2 items-end">
+        <div>
+            <h1 class="text-2xl font-bold text-emerald-400 drop-shadow-md">TETRIS</h1>
+        </div>
+        <div class="flex gap-4 items-end">
+            <div class="text-center">
+                <p class="text-[10px] text-emerald-600 mb-1">NEXT</p>
+                <div class="w-[60px] h-[60px] bg-[#052e16] border border-emerald-800 rounded flex items-center justify-center shadow-[0_0_10px_rgba(16,185,129,0.1)]">
+                    <canvas id="next" width="60" height="60"></canvas>
+                </div>
+            </div>
+            <div class="text-right flex flex-col justify-end h-[60px]">
+                <p class="text-xs text-emerald-600">SCORE</p>
+                <p id="score" class="text-xl font-bold text-yellow-400">0</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Area -->
+    <div id="game-wrapper" class="game-container rounded-lg overflow-hidden w-[320px] h-[640px]">
+        <canvas id="tetris" width="320" height="640"></canvas>
+        
+        <!-- Start/Pause/Gameover Overlay -->
+        <div id="overlay" class="overlay active">
+            <h2 id="overlay-title" class="text-4xl font-bold mb-2 text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.8)]">READY</h2>
+            <p id="final-score" class="text-yellow-400 mb-8 hidden">Score: 0</p>
+            <button id="start-btn" class="btn-neon">START GAME</button>
+            <p class="mt-8 text-xs text-emerald-600 max-w-[80%] text-center">
+                PC: 矢印キー<br>Mobile: 下のボタン
+            </p>
+        </div>
+    </div>
+
+    <!-- Mobile Controls -->
+    <div class="controls-grid w-full px-4 pb-2">
+        <button class="control-btn" id="btn-left">⬅️</button>
+        <button class="control-btn" id="btn-rotate">↻</button>
+        <button class="control-btn" id="btn-right">➡️</button>
+        <button class="control-btn col-start-2" id="btn-down">⬇️</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('tetris');
+        const context = canvas.getContext('2d');
+        const nextCanvas = document.getElementById('next');
+        const nextContext = nextCanvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const startBtn = document.getElementById('start-btn');
+        const finalScoreElement = document.getElementById('final-score');
+        const gameWrapper = document.getElementById('game-wrapper');
+
+        // Color Constants
+        const BG_COLOR_BODY = '#052e16'; 
+        const BG_COLOR_GAME = '#021810'; 
+
+        // Game Constants
+        const COLS = 10;
+        const ROWS = 20;
+        const BLOCK_SIZE = 32; 
+        const NEXT_BLOCK_SIZE = 15;
+
+        // Tetromino Colors
+        const COLORS = [
+            null,
+            '#FF0D72', // T
+            '#0DC2FF', // I
+            '#0DFF72', // S
+            '#F538FF', // Z
+            '#FF8E0D', // L
+            '#FFE138', // O
+            '#3877FF', // J
+        ];
+
+        // Tetromino Shapes
+        const PIECES = [
+            [],
+            [[0, 1, 0], [1, 1, 1], [0, 0, 0]], // T
+            [[0, 2, 0, 0], [0, 2, 0, 0], [0, 2, 0, 0], [0, 2, 0, 0]], // I
+            [[0, 3, 3], [3, 3, 0], [0, 0, 0]], // S
+            [[4, 4, 0], [0, 4, 4], [0, 0, 0]], // Z
+            [[0, 0, 5], [5, 5, 5], [0, 0, 0]], // L
+            [[6, 6], [6, 6]], // O
+            [[7, 0, 0], [7, 7, 7], [0, 0, 0]] // J
+        ];
+
+        // Game State
+        let dropCounter = 0;
+        let dropInterval = 1000;
+        let lastTime = 0;
+        let score = 0;
+        let isGameOver = false;
+        let isPaused = true;
+        let animationId = null;
+        let particles = []; 
+        let nextPieceMatrix = null; 
+
+        const arena = createMatrix(COLS, ROWS);
+
+        const player = {
+            pos: {x: 0, y: 0},
+            matrix: null,
+            score: 0,
+        };
+
+        // --- Ghost Logic ---
+        
+        // --- NEW: 取調べ室でカツ丼を食べるシーン ---
+        function stageKatsudon() {
+            // お化けを中央に再出現させる
+            const ghost = document.createElement('div');
+            ghost.className = 'ghost';
+            ghost.innerHTML = `<span class="ghost-speech">カツ丼ください...</span><span class="ghost-icon">👻</span>`;
+            ghost.style.left = `${gameWrapper.clientWidth / 2 - 20}px`;
+            ghost.style.top = `${gameWrapper.clientHeight / 2 - 50}px`;
+            ghost.style.opacity = 0;
+            ghost.style.transition = 'opacity 1s';
+            gameWrapper.appendChild(ghost);
+
+            // カツ丼を出現させる
+            const katsudon = document.createElement('div');
+            katsudon.className = 'katsudon';
+            katsudon.innerText = '🍚'; // カツ丼を表すために「飯」の絵文字を使用
+            katsudon.style.left = `${gameWrapper.clientWidth / 2 - 40}px`;
+            katsudon.style.top = `${gameWrapper.clientHeight / 2 + 50}px`;
+            gameWrapper.appendChild(katsudon);
+
+            // シーン開始
+            setTimeout(() => {
+                ghost.style.opacity = 1;
+                ghost.querySelector('.ghost-speech').style.opacity = 1;
+                
+                // 1. カツ丼登場
+                katsudon.style.opacity = 1;
+                ghost.querySelector('.ghost-icon').innerText = '😋'; // よだれかけ（期待）
+
+                setTimeout(() => {
+                    // 2. 食べる
+                    ghost.querySelector('.ghost-speech').innerText = "うまい！なんぼでも出るわ！";
+                    katsudon.innerText = '🥢'; // 食べた後の絵文字 (箸)
+
+                    setTimeout(() => {
+                        // 3. 満足して退場
+                        ghost.querySelector('.ghost-speech').style.opacity = 0;
+                        katsudon.style.opacity = 0;
+                        ghost.style.opacity = 0;
+                        
+                        setTimeout(() => {
+                            // 4. クリーンアップ
+                            if(ghost.parentNode) ghost.parentNode.removeChild(ghost);
+                            if(katsudon.parentNode) katsudon.parentNode.removeChild(katsudon);
+                        }, 500);
+
+                    }, 2000); // 2秒間食べる
+
+                }, 1000); // 1秒間カツ丼を要求
+
+            }, 500); // フェードイン開始までの待ち時間
+        }
+        // --- END NEW FUNCTION ---
+
+        // 取材陣による逃亡お化けの捕獲＆報道シーン
+        function stageCapture(fugitiveGhost) {
+            const delay = 500; // 0.5秒後に取材陣が登場 (連行との間隔を短縮)
+            
+            setTimeout(() => {
+                // --- 1. Reporter Appears ---
+                const reporter = document.createElement('div');
+                reporter.className = 'police'; // 取材陣としてスタイルを流用
+                reporter.innerHTML = `<span class="police-speech">シャッターチャンス!</span><span class="police-icon"></span>`;
+                
+                const startTop = parseFloat(fugitiveGhost.style.top); 
+                reporter.style.left = `${gameWrapper.clientWidth + 60}px`; // 画面右外
+                reporter.style.top = `${startTop}px`;
+                
+                gameWrapper.appendChild(reporter);
+                
+                // 2. Reporter Runs In
+                requestAnimationFrame(() => {
+                    const stopPoint = gameWrapper.clientWidth - 80; 
+                    reporter.style.left = `${stopPoint}px`;
+                    reporter.style.transition = 'left 1s ease-out';
+                    
+                    setTimeout(() => {
+                        // 3. Capture Moment
+                        reporter.querySelector('.police-speech').innerText = "スクープ! 📸";
+                        reporter.querySelector('.police-speech').style.opacity = '1';
+
+                        // 逃げたお化けを引き戻す（隠蔽）
+                        fugitiveGhost.style.left = `${stopPoint - 50}px`; // 取材陣の隣に配置
+                        fugitiveGhost.style.transform = 'scaleX(1)'; // 向きを正面に戻す
+                        fugitiveGhost.style.opacity = '1';
+                        fugitiveGhost.classList.remove('running');
+                        fugitiveGhost.style.transition = 'left 0.5s ease-out, transform 0.2s';
+
+                        // お化けが顔を隠す！
+                        fugitiveGhost.querySelector('.ghost-speech').innerText = "やめてー！🙈";
+                        fugitiveGhost.querySelector('.ghost-speech').style.opacity = '1';
+                        fugitiveGhost.querySelector('.ghost-icon').innerText = "🙈"; // 顔隠し絵文字
+                        
+                        setTimeout(() => {
+                            // 4. Escort off-screen (左へ連行)
+                            reporter.querySelector('.police-speech').style.opacity = '0';
+                            fugitiveGhost.querySelector('.ghost-speech').style.opacity = '0';
+                            
+                            const finalPosition = -gameWrapper.clientWidth;
+                            reporter.style.left = `${finalPosition}px`;
+                            fugitiveGhost.style.left = `${finalPosition - 50}px`;
+
+                            reporter.style.transition = 'left 1s ease-in';
+                            fugitiveGhost.style.transition = 'left 1s ease-in';
+                            
+                            setTimeout(() => {
+                                // 5. Cleanup
+                                if(reporter.parentNode) reporter.parentNode.removeChild(reporter);
+                                if(fugitiveGhost.parentNode) fugitiveGhost.parentNode.removeChild(fugitiveGhost);
+                                
+                                // NEW: カツ丼シーンへ移行
+                                stageKatsudon(); 
+                            }, 1000);
+
+                        }, 1500); // 1.5秒後に連行開始
+                        
+                    }, 1000); // 1秒後に取材陣が停止
+                });
+
+            }, delay);
+        }
+
+        function spawnGhost() {
+            // 30% chance to spawn ghost on piece drop
+            if (Math.random() > 0.3) return;
+            // Prevent too many ghosts or police
+            if (document.querySelectorAll('.ghost').length > 0 || document.querySelectorAll('.police').length > 0 || document.querySelectorAll('.katsudon').length > 0) return;
+
+            const ghost = document.createElement('div');
+            ghost.className = 'ghost';
+            ghost.innerHTML = `<span class="ghost-speech">ケケケ...</span><span class="ghost-icon">👻</span>`;
+            
+            const startTop = Math.random() * (gameWrapper.clientHeight * 0.6) + 50;
+            
+            ghost.style.left = '-60px'; 
+            ghost.style.top = `${startTop}px`;
+            
+            gameWrapper.appendChild(ghost);
+
+            // 1. Walk in
+            requestAnimationFrame(() => {
+                const stopPoint = Math.random() * 100 + 80; 
+                ghost.style.left = `${stopPoint}px`;
+
+                // 2. Stop and Laugh
+                setTimeout(() => {
+                    ghost.classList.add('laughing');
+                    
+                    setTimeout(() => {
+                        ghost.classList.remove('laughing');
+
+                        if (Math.random() > 0.5) {
+                            // パターンA: 走って逃げる（取材回避失敗 -> カツ丼へ）
+                            ghost.querySelector('.ghost-speech').innerText = "見ないで〜！"; 
+                            ghost.classList.add('running');
+                            
+                            createDashEffect(ghost);
+
+                            ghost.style.left = `${gameWrapper.clientWidth + 60}px`; 
+                            
+                            stageCapture(ghost); 
+
+                        } else {
+                            // パターンB: 転んで泣く（ドジっ子）
+                            
+                            ghost.classList.add('running');
+                            const currentLeft = parseFloat(ghost.style.left);
+                            ghost.style.left = `${currentLeft + 40}px`; 
+
+                            setTimeout(() => {
+                                // 転ぶ
+                                ghost.classList.remove('running');
+                                ghost.classList.add('falling');
+                                ghost.querySelector('.ghost-speech').innerText = "イテッ！";
+                                
+                                createScatterEffect(ghost);
+
+                                setTimeout(() => {
+                                    // 泣く
+                                    ghost.classList.add('crying');
+                                    ghost.querySelector('.ghost-speech').innerText = "エーン...";
+                                    ghost.querySelector('.ghost-icon').innerText = "😭";
+
+                                    // しばらく泣いてから消える
+                                    setTimeout(() => {
+                                        ghost.style.opacity = '0'; 
+                                        setTimeout(() => {
+                                            if(ghost.parentNode) ghost.parentNode.removeChild(ghost);
+                                        }, 500);
+                                    }, 2000);
+                                }, 800);
+                            }, 300);
+                        }
+
+                    }, 1500); // Laugh duration
+
+                }, 2000); // Walk duration
+            });
+        }
+
+        function createDashEffect(ghostElement) {
+             const rect = ghostElement.getBoundingClientRect();
+             const containerRect = gameWrapper.getBoundingClientRect();
+             const centerX = rect.left - containerRect.left + rect.width / 2;
+             const centerY = rect.top - containerRect.top + rect.height / 2;
+
+             for(let i=0; i<3; i++) {
+                 const puff = document.createElement('div');
+                 puff.innerText = '💨';
+                 puff.className = 'scatter-item'; 
+                 puff.style.left = `${centerX - (i*10)}px`; 
+                 puff.style.top = `${centerY + 10}px`;
+                 puff.style.fontSize = '1.5rem';
+                 puff.style.transition = 'all 0.5s ease-out';
+                 
+                 gameWrapper.appendChild(puff);
+                 
+                 requestAnimationFrame(() => {
+                     puff.style.opacity = 0;
+                     puff.style.transform = `translate(-${20 + i*10}px, -10px) scale(1.5)`; 
+                 });
+
+                 setTimeout(() => {
+                     if(puff.parentNode) puff.parentNode.removeChild(puff);
+                 }, 500);
+             }
+        }
+
+        function createScatterEffect(ghostElement) {
+            const rect = ghostElement.getBoundingClientRect();
+            const containerRect = gameWrapper.getBoundingClientRect();
+            const centerX = rect.left - containerRect.left + rect.width / 2;
+            const centerY = rect.top - containerRect.top + rect.height / 2;
+
+            const count = 6;
+            const icons = ['⭐', '🩹', '💨', '🌀'];
+            const flyingCount = Math.random() > 0.5 ? 2 : 1;
+
+            for (let i = 0; i < count; i++) {
+                const item = document.createElement('div');
+                const isFlying = i < flyingCount;
+
+                item.innerText = isFlying ? '👼' : icons[Math.floor(Math.random() * icons.length)];
+                
+                item.className = 'scatter-item';
+                if (isFlying) {
+                    item.classList.add('flying-angel');
+                    const targetX = (Math.random() - 0.5) * 200 + 'px';
+                    item.style.setProperty('--target-x', targetX);
+                }
+
+                item.style.left = `${centerX}px`;
+                item.style.top = `${centerY}px`;
+
+                gameWrapper.appendChild(item);
+
+                if (!isFlying) {
+                    let vx = (Math.random() - 0.5) * 10; 
+                    let vy = (Math.random() - 1.0) * 10; 
+                    let posX = centerX;
+                    let posY = centerY;
+                    let opacity = 1;
+
+                    const animateDrop = () => {
+                        if (opacity <= 0) {
+                            if (item.parentNode) item.parentNode.removeChild(item);
+                            return;
+                        }
+
+                        posX += vx;
+                        posY += vy;
+                        vy += 0.8; 
+                        opacity -= 0.02; 
+
+                        item.style.left = `${posX}px`;
+                        item.style.top = `${posY}px`;
+                        item.style.opacity = opacity;
+
+                        requestAnimationFrame(animateDrop);
+                    };
+                    requestAnimationFrame(animateDrop);
+                } else {
+                    setTimeout(() => {
+                        if (item.parentNode) item.parentNode.removeChild(item);
+                    }, 2500);
+                }
+            }
+        }
+
+
+        // --- Core Functions ---
+
+        function createMatrix(w, h) {
+            const matrix = [];
+            while (h--) {
+                matrix.push(new Array(w).fill(0));
+            }
+            return matrix;
+        }
+
+        function createPiece(type) {
+            if (type === 'I') return PIECES[2];
+            if (type === 'L') return PIECES[5];
+            if (type === 'J') return PIECES[7];
+            if (type === 'O') return PIECES[6];
+            if (type === 'Z') return PIECES[4];
+            if (type === 'S') return PIECES[3];
+            if (type === 'T') return PIECES[1];
+        }
+
+        function generateRandomPiece() {
+            const pieces = 'ILJOTSZ';
+            return createPiece(pieces[pieces.length * Math.random() | 0]);
+        }
+
+        function drawMatrix(matrix, offset, isGhost = false, ctx = context, blockSize = BLOCK_SIZE) {
+            matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        if (isGhost) {
+                            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                        } else {
+                            ctx.fillStyle = COLORS[value];
+                            ctx.shadowBlur = 10;
+                            ctx.shadowColor = COLORS[value];
+                        }
+                        
+                        ctx.fillRect((x + offset.x) * blockSize, (y + offset.y) * blockSize, blockSize, blockSize);
+                        
+                        ctx.lineWidth = 2;
+                        if (!isGhost) ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+                        ctx.strokeRect((x + offset.x) * blockSize, (y + offset.y) * blockSize, blockSize, blockSize);
+                        
+                        ctx.shadowBlur = 0;
+                    }
+                });
+            });
+        }
+
+        function drawNext() {
+            nextContext.fillStyle = BG_COLOR_BODY; 
+            nextContext.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+            nextContext.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+            
+            if (!nextPieceMatrix) return;
+
+            const boxWidth = nextCanvas.width / NEXT_BLOCK_SIZE;
+            const boxHeight = nextCanvas.height / NEXT_BLOCK_SIZE;
+
+            const xOffset = (boxWidth - nextPieceMatrix[0].length) / 2;
+            const yOffset = (boxHeight - nextPieceMatrix.length) / 2;
+
+            drawMatrix(nextPieceMatrix, {x: xOffset, y: yOffset}, false, nextContext, NEXT_BLOCK_SIZE);
+        }
+
+        function draw() {
+            context.fillStyle = BG_COLOR_GAME;
+            context.fillRect(0, 0, canvas.width, canvas.height);
+
+            drawMatrix(arena, {x: 0, y: 0});
+
+            if (!isGameOver) {
+                const ghostPos = { ...player.pos };
+                while (!collide(arena, { pos: ghostPos, matrix: player.matrix })) {
+                    ghostPos.y++;
+                }
+                ghostPos.y--; 
+                drawMatrix(player.matrix, ghostPos, true);
+
+                drawMatrix(player.matrix, player.pos);
+            }
+        }
+
+        function merge(arena, player) {
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        const targetY = y + player.pos.y;
+                        const targetX = x + player.pos.x;
+                        if (targetY >= 0 && targetY < arena.length && 
+                            targetX >= 0 && targetX < arena[0].length) {
+                            arena[targetY][targetX] = value;
+                        }
+                    }
+                });
+            });
+            // Try to spawn a ghost after placing a piece
+            spawnGhost();
+        }
+
+        function rotate(matrix, dir) {
+            for (let y = 0; y < matrix.length; ++y) {
+                for (let x = 0; x < y; ++x) {
+                    [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+                }
+            }
+            if (dir > 0) {
+                matrix.forEach(row => row.reverse());
+            } else {
+                matrix.reverse();
+            }
+        }
+
+        function collide(arena, player) {
+            const m = player.matrix;
+            const o = player.pos;
+            for (let y = 0; y < m.length; ++y) {
+                for (let x = 0; x < m[y].length; ++x) {
+                    if (m[y][x] !== 0) {
+                        const row = y + o.y;
+                        const col = x + o.x;
+
+                        if (row >= arena.length || row < 0) {
+                            return true;
+                        }
+                        if (col < 0 || col >= arena[0].length) {
+                            return true;
+                        }
+                        if (arena[row][col] !== 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        function playerReset() {
+            if (nextPieceMatrix === null) {
+                nextPieceMatrix = generateRandomPiece();
+            }
+            
+            player.matrix = nextPieceMatrix;
+            nextPieceMatrix = generateRandomPiece();
+            
+            drawNext();
+
+            player.pos.y = 0;
+            player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+
+            if (collide(arena, player)) {
+                gameOver();
+            }
+        }
+
+        function arenaSweep() {
+            let rowCount = 1;
+            outer: for (let y = arena.length - 1; y > 0; --y) {
+                for (let x = 0; x < arena[y].length; ++x) {
+                    if (arena[y][x] === 0) {
+                        continue outer;
+                    }
+                }
+
+                const row = arena.splice(y, 1)[0].fill(0);
+                arena.unshift(row);
+                ++y;
+
+                player.score += rowCount * 10;
+                rowCount *= 2;
+
+                gameWrapper.classList.add('shake');
+                setTimeout(() => gameWrapper.classList.remove('shake'), 300);
+            }
+            updateScore();
+        }
+
+        function updateScore() {
+            scoreElement.innerText = player.score;
+            dropInterval = Math.max(100, 1000 - (player.score * 2));
+        }
+
+        function playerDrop() {
+            player.pos.y++;
+            if (collide(arena, player)) {
+                player.pos.y--;
+                merge(arena, player);
+                playerReset();
+                arenaSweep();
+            }
+            dropCounter = 0;
+        }
+
+        function playerMove(dir) {
+            player.pos.x += dir;
+            if (collide(arena, player)) {
+                player.pos.x -= dir;
+            }
+        }
+
+        function playerRotate(dir) {
+            const pos = player.pos.x;
+            let offset = 1;
+            rotate(player.matrix, dir);
+            while (collide(arena, player)) {
+                player.pos.x += offset;
+                offset = -(offset + (offset > 0 ? 1 : -1));
+                if (offset > player.matrix[0].length) {
+                    rotate(player.matrix, -dir);
+                    player.pos.x = pos;
+                    return;
+                }
+            }
+        }
+
+        // --- Explosion Effects ---
+
+        function createExplosion() {
+            arena.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        addParticles(x, y, COLORS[value]);
+                    }
+                });
+            });
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        addParticles(x + player.pos.x, y + player.pos.y, COLORS[value]);
+                    }
+                });
+            });
+
+            gameWrapper.classList.add('flash-effect');
+            setTimeout(() => gameWrapper.classList.remove('flash-effect'), 100);
+        }
+
+        function addParticles(x, y, color) {
+            const particleCount = 4;
+            for (let i = 0; i < particleCount; i++) {
+                particles.push({
+                    x: x * BLOCK_SIZE + BLOCK_SIZE / 2,
+                    y: y * BLOCK_SIZE + BLOCK_SIZE / 2,
+                    vx: (Math.random() - 0.5) * 20, 
+                    vy: (Math.random() - 0.5) * 20 - 5, 
+                    size: Math.random() * 6 + 2,
+                    color: color,
+                    life: 1.0, 
+                    decay: Math.random() * 0.02 + 0.01 
+                });
+            }
+        }
+
+        function updateAndDrawParticles() {
+            context.fillStyle = BG_COLOR_GAME;
+            context.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.5; 
+                p.life -= p.decay;
+
+                context.globalAlpha = Math.max(0, p.life);
+                context.fillStyle = p.color;
+                context.shadowBlur = 10;
+                context.shadowColor = p.color;
+                context.fillRect(p.x, p.y, p.size, p.size);
+                context.shadowBlur = 0;
+                context.globalAlpha = 1.0;
+
+                if (p.life <= 0 || p.y > canvas.height) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        // --- Game Loop & Control ---
+
+        function update(time = 0) {
+            if (isPaused && !isGameOver) return;
+
+            const deltaTime = time - lastTime;
+            lastTime = time;
+
+            if (isGameOver) {
+                updateAndDrawParticles();
+                
+                if (particles.length > 0) {
+                    animationId = requestAnimationFrame(update);
+                }
+            } else {
+                dropCounter += deltaTime;
+                if (dropCounter > dropInterval) {
+                    playerDrop();
+                }
+                draw();
+                animationId = requestAnimationFrame(update);
+            }
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            createExplosion();
+            
+            // Cleanup elements
+            document.querySelectorAll('.ghost').forEach(e => e.remove());
+            document.querySelectorAll('.scatter-item').forEach(e => e.remove());
+            document.querySelectorAll('.police').forEach(e => e.remove());
+            document.querySelectorAll('.katsudon').forEach(e => e.remove());
+
+            setTimeout(() => {
+                overlayTitle.innerText = "GAME OVER";
+                startBtn.innerText = "RETRY";
+                finalScoreElement.innerText = `Score: ${player.score}`;
+                finalScoreElement.classList.remove('hidden');
+                overlay.classList.add('active');
+            }, 2000); 
+        }
+
+        function startGame() {
+            arena.forEach(row => row.fill(0));
+            player.score = 0;
+            updateScore();
+            dropInterval = 1000;
+            particles = [];
+            
+            nextPieceMatrix = generateRandomPiece();
+            playerReset();
+            
+            isGameOver = false;
+            isPaused = false;
+            overlay.classList.remove('active');
+            finalScoreElement.classList.add('hidden');
+            
+            // Cleanup elements
+            document.querySelectorAll('.ghost').forEach(e => e.remove());
+            document.querySelectorAll('.scatter-item').forEach(e => e.remove());
+            document.querySelectorAll('.police').forEach(e => e.remove());
+            document.querySelectorAll('.katsudon').forEach(e => e.remove());
+
+
+            if (animationId) cancelAnimationFrame(animationId);
+            lastTime = performance.now();
+            update();
+        }
+
+        // --- Controls ---
+        document.addEventListener('keydown', event => {
+            if (isPaused || isGameOver) return;
+            
+            if (event.keyCode === 37) { 
+                playerMove(-1);
+            } else if (event.keyCode === 39) { 
+                playerMove(1);
+            } else if (event.keyCode === 40) { 
+                playerDrop();
+            } else if (event.keyCode === 38) { 
+                playerRotate(1);
+            }
+        });
+
+        const btnLeft = document.getElementById('btn-left');
+        const btnRight = document.getElementById('btn-right');
+        const btnDown = document.getElementById('btn-down');
+        const btnRotate = document.getElementById('btn-rotate');
+
+        const addTouchClick = (elem, fn) => {
+            elem.addEventListener('touchstart', (e) => { 
+                e.preventDefault(); 
+                if(!isPaused && !isGameOver) fn(); 
+            }, {passive: false});
+            elem.addEventListener('mousedown', (e) => { 
+                e.preventDefault(); 
+                if(!isPaused && !isGameOver) fn(); 
+            });
+        };
+
+        addTouchClick(btnLeft, () => playerMove(-1));
+        addTouchClick(btnRight, () => playerMove(1));
+        addTouchClick(btnRotate, () => playerRotate(1));
+        addTouchClick(btnDown, () => playerDrop());
+
+        startBtn.addEventListener('click', startGame);
+
+        context.fillStyle = BG_COLOR_GAME;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+
+    </script>
+</body>
+</html>
